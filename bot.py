@@ -142,7 +142,7 @@ async def on_quick_account_chosen(update: Update, context: ContextTypes.DEFAULT_
         f"{icon} {acc.name}: {rupiah(acc.balance)}"
     )
     if pending["type"] == "expense":
-        text += f"\n\nJangan boros-boros ya {config.PARTNER_NICKNAME} say 😝"
+        text += f"\n\nAku sayang kamu💞"
 
     if pending["type"] == "expense":
         cats = {c.name: c.budget for c in db.list_categories(session, user.id)}
