@@ -32,6 +32,7 @@ def main_menu_kb():
          InlineKeyboardButton("🏦 Akun", callback_data="menu_akun")],
         [InlineKeyboardButton("🤝 Utang Piutang", callback_data="menu_utang"),
          InlineKeyboardButton("📊 Laporan", callback_data="menu_laporan")],
+        [InlineKeyboardButton("📁 Kategori", callback_data="menu_kategori")],
     ]
     return InlineKeyboardMarkup(kb)
 
@@ -59,12 +60,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = await get_session_user(update, session)
     session.close()
     text = (
-        "👋 *FinTrack Bot* siap dipakai!\n\n"
-        "Catat transaksi tinggal ketik langsung, gak perlu command:\n"
-        "• `-15rb kopi` → pengeluaran\n"
-        "• `+2jt gaji` → pemasukan\n"
+        f"Halo Sayangku, Ungu Yumna Nabila💜 *FinTrack Bot* udah siap gawe!\n\n"
+        "Catat transaksi tinggal ketik langsung, gak usah pake command ribet:\n"
+        "• `-15rb kopi` → jajan kebaca\n"
+        "• `+2jt gaji` → cuan masuk\n"
         "• `50000 makan` → default pengeluaran\n\n"
-        "Semua akun kamu bisa diatur di menu 🏦 Akun.\n"
+        "Semua akun bisa diatur di menu 🏦 Akun, jangan sampe boncos ya say 😝\n"
         "Laporan harian otomatis jam 21:00, laporan bulanan tiap tanggal 1."
     )
     await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN, reply_markup=main_menu_kb())
@@ -124,15 +125,36 @@ async def on_quick_account_chosen(update: Update, context: ContextTypes.DEFAULT_
 
     session = db.SessionLocal()
     user = await get_session_user(update, session)
+
+    if pending["type"] == "expense":
+        category = db.find_category_for_text(session, user.id, pending["desc"])
+    else:
+        category = "Pemasukan"
+
     db.add_transaction(session, user.id, account_id, pending["type"], pending["amount"],
-                        category=pending["desc"], note=pending["desc"])
+                        category=category, note=pending["desc"])
     acc = db.get_account(session, account_id)
     label = "🟢 Pemasukan" if pending["type"] == "income" else "🔴 Pengeluaran"
     icon = ACC_ICON.get(acc.type, "💳")
     text = (
-        f"✅ Tersimpan!\n{label} {rupiah(pending['amount'])} - {pending['desc']}\n"
+        f"✅ Sip, dicatat! {label} {rupiah(pending['amount'])} - {pending['desc']} ({category})\n"
         f"{icon} {acc.name}: {rupiah(acc.balance)}"
     )
+    if pending["type"] == "expense":
+        text += f"\n\nJangan boros-boros ya {config.PARTNER_NICKNAME} say 😝"
+
+    if pending["type"] == "expense":
+        cats = {c.name: c.budget for c in db.list_categories(session, user.id)}
+        budget = cats.get(category, 0)
+        if budget > 0:
+            today = date.today()
+            spent = db.category_spend_this_month(session, user.id, category, today.year, today.month)
+            pct = spent / budget * 100
+            if spent > budget:
+                text += f"\n\n⚠️ Budget '{category}' sudah lewat! Terpakai {rupiah(spent)} dari {rupiah(budget)} ({pct:.0f}%)"
+            elif pct >= 80:
+                text += f"\n\n⚠️ Budget '{category}' sudah {pct:.0f}% terpakai ({rupiah(spent)} / {rupiah(budget)})"
+
     session.close()
     await query.edit_message_text(text)
 
@@ -175,6 +197,72 @@ async def acc_type_chosen(update, context):
     context.user_data["state"] = "add_account_name"
     context.user_data["new_account_type"] = acc_type
     await query.edit_message_text("Ketik nama akunnya (contoh: BCA, GoPay, Dompet Jajan):")
+
+
+# ---------------------------------------------------------------------------
+# Kategori & Budget
+# ---------------------------------------------------------------------------
+
+async def menu_kategori(update, context):
+    query = update.callback_query
+    await query.answer()
+    session = db.SessionLocal()
+    user = await get_session_user(update, session)
+    cats = db.list_categories(session, user.id)
+    session.close()
+
+    kb = []
+    lines = ["📁 *Kategori & Budget*", "", "_Tips: kalau teks transaksi cepatmu mengandung nama kategori, otomatis kecatat ke kategori itu. Contoh kategori 'Makan' cocok utk teks '-15rb makan siang'._", ""]
+    if not cats:
+        lines.append("_Belum ada kategori custom, semua masuk 'Lainnya'._")
+    for c in cats:
+        budget_txt = rupiah(c.budget) if c.budget > 0 else "tanpa batas"
+        lines.append(f"• {c.name} — budget: {budget_txt}")
+        kb.append([InlineKeyboardButton(f"🗑 Hapus {c.name}", callback_data=f"cat_del:{c.id}")])
+    kb.append([InlineKeyboardButton("➕ Tambah Kategori", callback_data="cat_add")])
+    kb.append([InlineKeyboardButton("⬅️ Kembali", callback_data="menu_back")])
+    await query.edit_message_text("\n".join(lines), parse_mode=ParseMode.MARKDOWN,
+                                    reply_markup=InlineKeyboardMarkup(kb))
+
+
+async def cat_add_start(update, context):
+    query = update.callback_query
+    await query.answer()
+    context.user_data["state"] = "category_name"
+    await query.edit_message_text("Ketik nama kategori baru (contoh: Makan, Transport, Belanja):")
+
+
+async def cat_delete(update, context):
+    query = update.callback_query
+    await query.answer()
+    cat_id = int(query.data.split(":")[1])
+    session = db.SessionLocal()
+    db.delete_category(session, cat_id)
+    session.close()
+    await menu_kategori(update, context)
+
+
+async def budget_command(update, context):
+    session = db.SessionLocal()
+    user = await get_session_user(update, session)
+    cats = db.list_categories(session, user.id)
+    today = date.today()
+    if not cats:
+        session.close()
+        await update.message.reply_text("Belum ada kategori dengan budget. Bikin dulu lewat menu 📁 Kategori.")
+        return
+    lines = [f"📁 *Status Budget - {today.strftime('%B %Y')}*", ""]
+    for c in cats:
+        if c.budget <= 0:
+            continue
+        spent = db.category_spend_this_month(session, user.id, c.name, today.year, today.month)
+        pct = spent / c.budget * 100
+        flag = "⚠️" if spent > c.budget else ("🟡" if pct >= 80 else "🟢")
+        lines.append(f"{flag} {c.name}: {rupiah(spent)} / {rupiah(c.budget)} ({pct:.0f}%)")
+    session.close()
+    if len(lines) == 2:
+        lines.append("_Belum ada kategori yang diset budget-nya._")
+    await update.message.reply_text("\n".join(lines), parse_mode=ParseMode.MARKDOWN)
 
 
 # ---------------------------------------------------------------------------
@@ -331,9 +419,15 @@ async def laporan_bulanan_cb(update, context):
     session = db.SessionLocal()
     user = await get_session_user(update, session)
     text = reports.monthly_report_text(session, user, today.year, today.month)
+    pie = reports.category_pie_chart(session, user, today.year, today.month)
+    bar = reports.cashflow_bar_chart(session, user, today.year, today.month)
     session.close()
     kb = [[InlineKeyboardButton("⬅️ Kembali", callback_data="menu_laporan")]]
     await query.edit_message_text(text, parse_mode=ParseMode.MARKDOWN, reply_markup=InlineKeyboardMarkup(kb))
+    if pie:
+        await context.bot.send_photo(update.effective_chat.id, pie, caption="Distribusi pengeluaran per kategori")
+    if bar:
+        await context.bot.send_photo(update.effective_chat.id, bar, caption="Arus kas harian")
 
 
 async def menu_back(update, context):
@@ -375,6 +469,29 @@ async def handle_stateful_input(update, context, state, text):
         context.user_data.pop("state", None)
         session.close()
         await update.message.reply_text(f"✅ Akun '{acc.name}' dibuat dengan saldo {rupiah(balance)}.",
+                                          reply_markup=main_menu_kb())
+        return
+
+    if state == "category_name":
+        context.user_data["new_category_name"] = text
+        context.user_data["state"] = "category_budget"
+        session.close()
+        await update.message.reply_text("Batas budget bulanan berapa? (angka saja, ketik 0 kalau tanpa batas)")
+        return
+
+    if state == "category_budget":
+        try:
+            budget = float(text.replace(".", "").replace(",", ""))
+        except ValueError:
+            session.close()
+            await update.message.reply_text("Masukin angka ya, contoh: 1000000 atau 0 kalau tanpa batas")
+            return
+        name = context.user_data.pop("new_category_name")
+        db.create_category(session, user.id, name, budget)
+        context.user_data.pop("state", None)
+        session.close()
+        budget_txt = rupiah(budget) if budget > 0 else "tanpa batas"
+        await update.message.reply_text(f"✅ Kategori '{name}' dibuat, budget {budget_txt}.",
                                           reply_markup=main_menu_kb())
         return
 
@@ -467,8 +584,14 @@ async def job_monthly_report(context: ContextTypes.DEFAULT_TYPE):
         if not user.monthly_report_on:
             continue
         text = reports.monthly_report_text(session, user, prev_month_last_day.year, prev_month_last_day.month)
+        pie = reports.category_pie_chart(session, user, prev_month_last_day.year, prev_month_last_day.month)
+        bar = reports.cashflow_bar_chart(session, user, prev_month_last_day.year, prev_month_last_day.month)
         try:
             await context.bot.send_message(user.telegram_id, text, parse_mode=ParseMode.MARKDOWN)
+            if pie:
+                await context.bot.send_photo(user.telegram_id, pie, caption="Distribusi pengeluaran per kategori")
+            if bar:
+                await context.bot.send_photo(user.telegram_id, bar, caption="Arus kas harian")
         except Exception as e:
             log.warning(f"Gagal kirim laporan bulanan ke {user.telegram_id}: {e}")
     session.close()
@@ -485,8 +608,12 @@ def main():
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("menu", menu_command))
     app.add_handler(CommandHandler("transfer", transfer_start))
+    app.add_handler(CommandHandler("budget", budget_command))
 
     app.add_handler(CallbackQueryHandler(on_quick_account_chosen, pattern=r"^qacc:"))
+    app.add_handler(CallbackQueryHandler(menu_kategori, pattern=r"^menu_kategori$"))
+    app.add_handler(CallbackQueryHandler(cat_add_start, pattern=r"^cat_add$"))
+    app.add_handler(CallbackQueryHandler(cat_delete, pattern=r"^cat_del:"))
     app.add_handler(CallbackQueryHandler(menu_akun, pattern=r"^menu_akun$"))
     app.add_handler(CallbackQueryHandler(acc_add_start, pattern=r"^acc_add$"))
     app.add_handler(CallbackQueryHandler(acc_type_chosen, pattern=r"^acctype:"))

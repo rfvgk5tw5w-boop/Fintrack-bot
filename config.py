@@ -13,3 +13,6 @@ DAILY_REPORT_HOUR = int(os.environ.get("DAILY_REPORT_HOUR", 21))
 DAILY_REPORT_MINUTE = int(os.environ.get("DAILY_REPORT_MINUTE", 0))
 MONTHLY_REPORT_DAY = int(os.environ.get("MONTHLY_REPORT_DAY", 1))
 MONTHLY_REPORT_HOUR = int(os.environ.get("MONTHLY_REPORT_HOUR", 8))
+
+# Panggilan sayang buat personalisasi pesan bot (ubah sesuka hati)
+PARTNER_NICKNAME = os.environ.get("PARTNER_NICKNAME", "Sayangku Cintaku Ungu Yumna Nabila")

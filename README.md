@@ -40,6 +40,9 @@ Buka bot kamu di Telegram, kirim `/start`.
 - Laporan harian otomatis tiap jam 21:00 (bisa diubah via env `DAILY_REPORT_HOUR`)
 - Laporan bulanan lengkap tiap tanggal 1 (breakdown kategori, saldo per akun, utang piutang, estimasi kekayaan bersih)
 - Laporan juga bisa dipanggil manual lewat menu 📊 Laporan
+- Kategori custom + budget limit bulanan (menu 📁 Kategori) — teks transaksi cepat otomatis dicocokkan ke kategori
+- Cek status budget kapan saja dengan `/budget`
+- Laporan bulanan dilengkapi grafik: pie chart pengeluaran per kategori & bar chart arus kas harian
 
 ## Edit Kode dari HP
 Kalau mau ubah sesuatu, buka file-nya langsung di github.com (ada tombol edit pensil ✏️),

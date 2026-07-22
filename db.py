@@ -52,6 +52,14 @@ class Transaction(Base):
     account = relationship("Account")
 
 
+class Category(Base):
+    __tablename__ = "categories"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"))
+    name = Column(String, nullable=False)
+    budget = Column(Float, default=0)  # 0 = tanpa batas budget
+
+
 class Debt(Base):
     __tablename__ = "debts"
     id = Column(Integer, primary_key=True)
@@ -174,3 +182,39 @@ def month_transactions(session, user_id, year, month):
 
 def all_users(session):
     return session.query(User).all()
+
+
+# ---------- Category helpers ----------
+
+def list_categories(session, user_id):
+    return session.query(Category).filter_by(user_id=user_id).order_by(Category.name).all()
+
+
+def create_category(session, user_id, name, budget=0):
+    cat = Category(user_id=user_id, name=name, budget=budget)
+    session.add(cat)
+    session.commit()
+    return cat
+
+
+def delete_category(session, category_id):
+    cat = session.query(Category).filter_by(id=category_id).first()
+    if cat:
+        session.delete(cat)
+        session.commit()
+
+
+def find_category_for_text(session, user_id, text):
+    """Cocokkan teks quick-entry ke nama kategori yang sudah dibuat user (substring match).
+    Kalau tidak ada yang cocok, balikin 'Lainnya'.
+    """
+    text_lower = text.lower()
+    for cat in list_categories(session, user_id):
+        if cat.name.lower() in text_lower:
+            return cat.name
+    return "Lainnya"
+
+
+def category_spend_this_month(session, user_id, category_name, year, month):
+    trxs = month_transactions(session, user_id, year, month)
+    return sum(t.amount for t in trxs if t.type == "expense" and t.category == category_name)
