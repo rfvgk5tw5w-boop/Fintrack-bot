@@ -60,13 +60,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = await get_session_user(update, session)
     session.close()
     text = (
-        f"Halo Sayangku, Ungu Yumna Nabila💜 *FinTrack Bot* udah siap gawe!\n\n"
-        "Catat transaksi tinggal ketik langsung, gak usah pake command ribet:\n"
-        "• `-15rb kopi` → jajan kebaca\n"
-        "• `+2jt gaji` → cuan masuk\n"
-        "• `50000 makan` → default pengeluaran\n\n"
-        "Semua akun bisa diatur di menu 🏦 Akun, jangan sampe boncos ya say 😝\n"
-        "Laporan harian otomatis jam 21:00, laporan bulanan tiap tanggal 1."
+        "Halo Sayangku, Ungu Yumna Nabila💜\n"
+        "Aku buat bot ini untuk catat keuangan kita, semoga ini berguna ya sayang🫶\n\n"
+        "Kita bisa catat transaksi disini sayang, contohnya gini:\n"
+        "-25rb Shopee food → makan pengeluaran\n"
+        "+5jt gajian → gaji pemasukan\n\n"
+        "Kamu juga bisa pisahin saldo bank, e-wallet, cash atau apapun tinggal diatur aja ya sayang\n"
+        "Nanti kita bisa dapet laporan harian tiap jam 9 malam, sama laporan bulanan tiap tanggal 1\n\n"
+        "Love you sayangkuu cintakuu💞"
     )
     await update.message.reply_text(text, parse_mode=ParseMode.MARKDOWN, reply_markup=main_menu_kb())
 
